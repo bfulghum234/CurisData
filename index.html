@@ -451,35 +451,19 @@ document.addEventListener("DOMContentLoaded", function () {
     return [...new Set(candidates)];
   }
 
-  const LOGIN_ENDPOINTS = buildEndpointCandidates(["api/login", "login"]);
   const CONTACT_ENDPOINTS = buildEndpointCandidates(["api/contact", "contact"]);
+  const loginFromMap = new URLSearchParams(window.location.search).get("login") === "1";
 
   function getDemoReportUrl() {
-    return new URL("demo_report_map.html", window.location.href).toString();
+    return new URL("/demo_report_map", window.location.origin).toString();
   }
 
   async function postLogin(username, password) {
-    let lastError = null;
-
-    for (const endpoint of LOGIN_ENDPOINTS) {
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password })
-        });
-
-        if (response.ok || response.status === 401) {
-          return response;
-        }
-
-        lastError = new Error(`Login endpoint ${endpoint} returned ${response.status}`);
-      } catch (error) {
-        lastError = error;
-      }
-    }
-
-    throw lastError || new Error("Login request failed");
+    return fetch("/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password })
+    });
   }
 
   const sampleReportsBtn = document.getElementById("sampleReportsBtn");
@@ -506,13 +490,18 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
+  if (loginFromMap) {
+    openLoginModal();
+  }
+
   if (submitLogin) {
     submitLogin.addEventListener("click", async function () {
       const username = document.getElementById("username").value.trim();
       const password = document.getElementById("password").value;
       const loginError = document.getElementById("loginError");
-      const mappingWindow = window.open("about:blank", "_blank");
+      const mappingWindow = loginFromMap ? null : window.open("about:blank", "_blank");
       loginError.style.display = "none";
+      loginError.textContent = "Invalid credentials";
 
       if (mappingWindow) {
         mappingWindow.opener = null;
@@ -525,6 +514,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (!response.ok) {
           mappingWindow?.close();
+          if (response.status !== 401) {
+            loginError.textContent = "Login service unavailable. Please try again.";
+          }
           loginError.style.display = "block";
           return;
         }
@@ -532,11 +524,10 @@ document.addEventListener("DOMContentLoaded", function () {
         const result = await response.json();
 
         if (result.success) {
-          const runtimeConfig = JSON.stringify({
-            googleMapsApiKey: result.googleMapsApiKey || "",
-            censusApiKey: result.censusApiKey || ""
-          });
-          sessionStorage.setItem("runtimeConfig", runtimeConfig);
+          if (loginFromMap) {
+            window.location.replace(getDemoReportUrl());
+            return;
+          }
 
           if (!mappingWindow || mappingWindow.closed) {
             loginError.textContent = "Please allow pop-ups for this site, then try Login again.";
@@ -544,7 +535,6 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
           }
 
-          mappingWindow.sessionStorage.setItem("runtimeConfig", runtimeConfig);
           mappingWindow.location.replace(getDemoReportUrl());
           closeModal();
         } else {

@@ -1,106 +1,44 @@
-// const JSON_HEADERS = {
-//   "Content-Type": "application/json",
-//   "Access-Control-Allow-Origin": "*",
-//   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-//   "Access-Control-Allow-Headers": "Content-Type"
-// };
+import { createSessionCookie, hasSession } from "./session.js";
 
-// export async function onRequest(context) {
-//   const { request, env } = context;
+function json(payload, status = 200, headers = {}) {
+  return Response.json(payload, {
+    status,
+    headers: { "Cache-Control": "no-store", ...headers }
+  });
+}
 
-//   if (request.method === "OPTIONS") {
-//     return new Response(null, { status: 204, headers: JSON_HEADERS });
-//   }
-
-//   if (request.method === "GET") {
-//     return new Response(
-//       JSON.stringify({
-//         googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || "",
-//         censusApiKey: env.CENSUS_API_KEY || ""
-//       }),
-//       { headers: JSON_HEADERS }
-//     );
-//   }
-
-//   if (request.method === "POST") {
-//     const body = await request.json();
-//     const { username, password } = body;
-
-//     if (username === env.DEMO_USERNAME && password === env.DEMO_PASSWORD) {
-//       return new Response(JSON.stringify({ success: true }), { headers: JSON_HEADERS });
-//     }
-
-//     return new Response(JSON.stringify({ success: false }), {
-//       status: 401,
-//       headers: JSON_HEADERS
-//     });
-//   }
-
-//   return new Response(JSON.stringify({ success: false, error: "Method not allowed" }), {
-//     status: 405,
-//     headers: JSON_HEADERS
-//   });
-// }
-
-
-const JSON_HEADERS = {
-  "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization"
-};
-
-export async function onRequest(context) {
-  const { request, env } = context;
-
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: JSON_HEADERS });
-  }
-
-  // POST: validate credentials, return keys only if login succeeds
-  if (request.method === "POST") {
-    try {
-      const body = await request.json();
-      const { username, password } = body;
-
-      if (username === env.DEMO_USERNAME && password === env.DEMO_PASSWORD) {
-        return new Response(
-          JSON.stringify({
-            success: true,
-            googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || "",
-            censusApiKey: env.CENSUS_API_KEY || ""
-          }),
-          { headers: JSON_HEADERS }
-        );
-      }
-
-      return new Response(
-        JSON.stringify({ success: false, error: "Invalid credentials" }),
-        { status: 401, headers: JSON_HEADERS }
-      );
-
-    } catch (e) {
-      return new Response(
-        JSON.stringify({ success: false, error: "Invalid request body" }),
-        { status: 400, headers: JSON_HEADERS }
-      );
-    }
-  }
-
-  // GET: provide runtime config for demo page bootstrap
+export async function onRequest({ request, env }) {
   if (request.method === "GET") {
-    return new Response(
-      JSON.stringify({
-        success: true,
-        googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || "",
-        censusApiKey: env.CENSUS_API_KEY || ""
-      }),
-      { headers: JSON_HEADERS }
-    );
+    if (!(await hasSession(request, env))) {
+      return json({ success: false, error: "Sign in required" }, 401);
+    }
+    return json({
+      success: true,
+      googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || "",
+      censusApiKey: env.CENSUS_API_KEY || ""
+    });
   }
 
-  return new Response(
-    JSON.stringify({ success: false, error: "Method not allowed" }),
-    { status: 405, headers: JSON_HEADERS }
-  );
+  if (request.method !== "POST") {
+    return json({ success: false, error: "Method not allowed" }, 405, { Allow: "GET, POST" });
+  }
+  const origin = request.headers.get("Origin");
+  if (origin && origin !== new URL(request.url).origin) {
+    return json({ success: false, error: "Sign in from this site" }, 403);
+  }
+
+  const body = await request.json().catch(() => null);
+  if (typeof body?.username !== "string" || typeof body?.password !== "string") {
+    return json({ success: false, error: "Invalid request body" }, 400);
+  }
+  if (!env.DEMO_USERNAME || !env.DEMO_PASSWORD) {
+    return json({ success: false, error: "Login is unavailable" }, 503);
+  }
+  if (body.username !== env.DEMO_USERNAME || body.password !== env.DEMO_PASSWORD) {
+    return json({ success: false, error: "Invalid credentials" }, 401);
+  }
+
+  return json({ success: true }, 200, {
+    "Set-Cookie": await createSessionCookie(request, env)
+  });
 }

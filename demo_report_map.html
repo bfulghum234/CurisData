@@ -1862,79 +1862,23 @@ let runtimeConfig = {
 };
 let runtimeConfigDebug = [];
 
-function buildEndpointCandidates(paths) {
-    const candidates = [];
-    const basePath = window.location.pathname.replace(/[^/]+$/, '');
-
-    for (const path of paths) {
-        if (/^https?:\/\//i.test(path)) {
-            candidates.push(path);
-            continue;
-        }
-        const normalized = path.replace(/^\/+/, '');
-        candidates.push('/' + normalized);
-        candidates.push(basePath + normalized);
-    }
-
-    return [...new Set(candidates)];
-}
-
 async function loadRuntimeConfig() {
-    const configEndpoints = buildEndpointCandidates(['api/login', 'login']);
-    const debugSources = [];
-
-    for (const endpoint of configEndpoints) {
-        try {
-            const response = await fetch(endpoint, { method: 'GET' });
-            if (!response.ok) {
-                debugSources.push(`${endpoint} -> ${response.status}`);
-                continue;
-            }
-
-            const config = await response.json();
-            const googleMapsApiKey = config.googleMapsApiKey || '';
-            const censusApiKey = config.censusApiKey || '';
-
-            if (!googleMapsApiKey) {
-                debugSources.push(`${endpoint} -> missing googleMapsApiKey`);
-                continue;
-            }
-
-            runtimeConfig = {
-                GOOGLE_MAPS_API_KEY: googleMapsApiKey,
-                CENSUS_API_KEY: censusApiKey
-            };
-            runtimeConfigDebug = [...debugSources, `${endpoint} -> OK`];
-
-            sessionStorage.setItem('runtimeConfig', JSON.stringify({
-                googleMapsApiKey,
-                censusApiKey
-            }));
-            return;
-        } catch (error) {
-            debugSources.push(`${endpoint} -> ${error.message}`);
-        }
+    const response = await fetch('/login', { cache: 'no-store' });
+    runtimeConfigDebug = [`/login -> ${response.status}`];
+    if (response.status === 401) {
+        window.location.replace('/?login=1');
+        return false;
     }
-
-    const cachedConfig = sessionStorage.getItem('runtimeConfig');
-    if (cachedConfig) {
-        try {
-            const parsed = JSON.parse(cachedConfig);
-            if (parsed.googleMapsApiKey) {
-                runtimeConfig = {
-                    GOOGLE_MAPS_API_KEY: parsed.googleMapsApiKey,
-                    CENSUS_API_KEY: parsed.censusApiKey || ''
-                };
-                runtimeConfigDebug = [...debugSources, 'sessionStorage(runtimeConfig) -> fallback'];
-                return;
-            }
-        } catch (error) {
-            debugSources.push(`sessionStorage(runtimeConfig) -> ${error.message}`);
-        }
+    if (!response.ok) throw new Error('Unable to load map configuration.');
+    const config = await response.json();
+    if (!config.googleMapsApiKey) {
+        throw new Error('Google Maps API key is unavailable.');
     }
-
-    runtimeConfigDebug = debugSources;
-    throw new Error('Unable to load runtime config from login endpoint or session cache.');
+    runtimeConfig = {
+        GOOGLE_MAPS_API_KEY: config.googleMapsApiKey,
+        CENSUS_API_KEY: config.censusApiKey || ''
+    };
+    return true;
 }
 
 
@@ -1967,8 +1911,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     initializeReportWorkflow();
     initializeLiveSpecialtyExplorer();
     try {
-        await loadRuntimeConfig();
-        await loadGoogleMapsScript();
+        if (await loadRuntimeConfig()) await loadGoogleMapsScript();
     } catch (error) {
         console.error(error);
         setStatus(`Error: ${error.message}`, true);
