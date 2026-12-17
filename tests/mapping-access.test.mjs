@@ -33,7 +33,7 @@ test('direct links to live mapping and reporting pages require login', async () 
   for (const path of [
     '/demo_report_map', '/demo_report_map.html?refresh=1', '/demo_report_map/',
     '/%64emo_report_map.html', '/specialty_demand_live', '/specialty_demand_preview.html',
-    '/urgent_care_live.html'
+    '/urgent_care_live.html', '/specialty_county_report.html'
   ]) {
     const response = await visit(path);
     assert.equal(response.status, 302, path);
@@ -61,7 +61,7 @@ test('a valid login grants access to the map, its API calls, and runtime configu
   const map = await visit('/demo_report_map', cookie);
   assert.equal(await map.text(), 'content');
   assert.equal(map.headers.get('Cache-Control'), 'private, no-store');
-  for (const path of ['/data/zipTexas.json', '/reports/meps-v2.9.1/manifest.json', '/api/places-aggregate']) {
+  for (const path of ['/data/zipTexas.json', '/reports/meps-v2.9.1/manifest.json', '/api/places-aggregate', '/reports/meps-county-v3.1.0/TX.json', '/api/county-boundaries?state=48']) {
     assert.equal((await visit(path)).status, 401, path);
     assert.equal((await visit(path, cookie)).status, 200, path);
   }

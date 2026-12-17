@@ -7,12 +7,17 @@ import { onRequestPost as specialtyDemographics } from '../functions/api/special
 import { onRequestPost as reportLocation } from '../functions/api/report-location.js';
 import { onRequestGet as reportBasemap } from '../functions/api/report-basemap.js';
 import { onRequestGet as reportBoundaries } from '../functions/api/report-boundaries.js';
+import { onRequestGet as countyBoundaries } from '../functions/api/county-boundaries.js';
 const root = process.cwd();
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.css': 'text/css', '.svg': 'image/svg+xml' };
 // Local preview uses deployed source endpoints; no keys or source files are saved.
 http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://127.0.0.1');
+    if (url.pathname === '/api/county-boundaries') {
+      const result=await countyBoundaries({request:new Request(url)});
+      response.writeHead(result.status,Object.fromEntries(result.headers));response.end(await result.text());return;
+    }
     if (url.pathname === '/api/report-boundaries') {
       const result=await reportBoundaries({request:new Request(url)});
       response.writeHead(result.status,Object.fromEntries(result.headers));response.end(await result.text());return;

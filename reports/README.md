@@ -1,5 +1,47 @@
 # Report generation
 
+## Specialty County Comparison
+
+The mapping platform report picker offers **Specialty County Comparison**. Its
+four steps are report choice, state/focus specialty, selection of two or three
+counties, and generation. The state table supports county search, population
+filters, and sorting by population, visits, or demand per resident. Selection
+persists while filtering; changing the state clears it.
+
+`county_workflow.js` launches `specialty_county_report.html` in the existing report
+modal. `county_report.js` renders six sections: executive comparison, equal-population
+demand, demographic context, state benchmarks/rankings, all 25 specialties, and
+definitions/sources. State context includes a simple state outline with only
+the selected county outlines, rendered as inline SVG for PDF export. The mapping
+platform shows all county outlines, hover names and selected-county highlighting;
+it fits the state and hides site markers/rings until a site report is selected.
+Clicking a county toggles the same selection used by the list and chips, including
+counties hidden by table filters. At most three counties can be selected; at least
+two are required to generate the report. Page 4 also shows the Census TIGERweb
+interstate network, with route labels and state clipping. Highway lookup failures
+retain the boundary map and are disclosed in its caption. Selected county names
+are placed directly on the map with collision avoidance and leader lines where
+needed. Major primary US/state highways and Census-designated principal cities
+provide context; interstate lines remain visually stronger than other roads.
+In county-report mode, `county_panel.js` replaces the right-side radius snapshot
+with one accessible tab per selected county. Tabs use the same saved population
+profiles and focus-specialty estimates as the report, and update with map/list
+selection. Radius snapshots and their previous pane state return for site reports.
+`/api/county-boundaries` supplies cached, generalized Census TIGERweb ACS 2024
+state/county geometry. Boundary failures are shown explicitly. The existing PDF exporter is reused.
+`county_report.css` preserves the specialty report's brand styling.
+
+`reports/meps-county-v3.1.0/` contains state-sharded snapshots from the adopted
+four-income release. Import once with `node scripts/import-county-demand.mjs
+"<MEPS project root>"`; the importer refuses to overwrite a saved release.
+The manifest records the county CSV hash. Demographic profiles are calculated
+from the same saved standard-scenario CNI population matrices used for the
+county estimates. All rates use that matching population; state benchmarks
+pool visits and population, never county rates. Source periods remain ACS
+2020–2024 and utilization reference 2024. This addition does not migrate the
+existing radius report from v2.9.1. Live county pages/data retain the mapping
+platform's session gate.
+
 ## Physician Specialty Demand Assessment
 
 Both `specialty_demand_preview.html` and `specialty_demand_live.html` now use the

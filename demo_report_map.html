@@ -1562,6 +1562,7 @@ input[type='range']::-moz-range-thumb {
         <select id="report-type-select" class="report-type-select" onchange="handleReportTypeChange()">
             <option value="">Select a report…</option>
             <option value="specialty-demand">Specialty Demand Assessment</option>
+            <option value="specialty-county">Specialty County Comparison</option>
             <option value="urgent-care">Urgent Care Site Assessment</option>
         </select>
         <p id="report-description" class="report-description">Choose a report to see the required inputs and workflow.</p>
@@ -2023,6 +2024,7 @@ function initMap() {
     });
 
     const showPlaceOnMap = (place) => {
+        if (selectedReportType === 'specialty-county') return;
         map.setCenter(place.geometry.location);
         map.setZoom(15);
         const stateCode = place.address_components?.find(component =>
@@ -2178,6 +2180,7 @@ function updateRadiusValue(radiusNum, value) {
 
 function drawRadiusCircles(location) {
     clearRadiusCircles();
+    if (selectedReportType === 'specialty-county') return;
     
     const radiusColors = {
         1: { color: '#FF6B6B', name: 'Radius 1' },
@@ -2210,6 +2213,35 @@ function clearRadiusCircles() {
     radiusCircles.forEach(circle => circle.setMap(null));
     radiusCircles = [];
 }
+
+window.CountySiteMap = {
+    savedView: null,
+    getMap() { return map; },
+    hide() {
+        if (!this.savedView && map) this.savedView = { center: map.getCenter(), zoom: map.getZoom(), minZoom: map.get('minZoom') };
+        const explorer = document.querySelector('.live-specialty-card');
+        if (explorer) explorer.hidden = true;
+        if (map) map.setOptions({ minZoom: 2 });
+        if (activeInfoWindow) activeInfoWindow.close();
+        clearRadiusCircles();
+        if (addressMarker) addressMarker.setMap(null);
+        clearLiveSpecialtyLayer();
+        const specialty = document.getElementById('live-specialty-select');
+        if (specialty) specialty.value = '';
+        clearUrgentCares(); clearHospitals(); clearDermatologists(); clearAutism();
+    },
+    restore() {
+        const explorer = document.querySelector('.live-specialty-card');
+        if (explorer) explorer.hidden = false;
+        if (!this.savedView) return;
+        if (addressMarker) addressMarker.setMap(map);
+        const site = getAnalysisSiteLatLng(); if (site) drawRadiusCircles(site);
+        if (this.savedView.center) map.setCenter(this.savedView.center);
+        map.setOptions({ minZoom: this.savedView.minZoom });
+        map.setZoom(this.savedView.zoom);
+        this.savedView = null;
+    }
+};
 
 function initializeLiveSpecialtyExplorer() {
     const select = document.getElementById('live-specialty-select');
@@ -2477,6 +2509,7 @@ function loadLiveSpecialtyCounty(countyFips) {
 }
 
 async function updateLiveSpecialtyLayer({ fitMap = true } = {}) {
+    if (selectedReportType === 'specialty-county') return;
     const select = document.getElementById('live-specialty-select');
     const modeSelect = document.getElementById('live-specialty-mode');
     const status = document.getElementById('live-specialty-status');
@@ -3062,7 +3095,13 @@ function sendChatMessage() {
 /* =====================
    DEMO PANEL
 ===================== */
+window.CountyPanelHost = {
+    invalidate() { snapshotRequestSequence++; neighborhoodSummaryRequestSequence++; },
+    resize() { if (map && window.google?.maps) google.maps.event.trigger(map, 'resize'); }
+};
+
 function openDemoPanel(name, lat, lng) {
+    if (selectedReportType === 'specialty-county') return;
     document.getElementById('demographics-panel').style.display = 'block';
     document.getElementById('map').classList.add('shrunk');
     google.maps.event.trigger(map, 'resize');
@@ -3103,6 +3142,8 @@ function initializeReportWorkflow() {
 
 function handleReportTypeChange() {
     selectedReportType = document.getElementById('report-type-select')?.value || '';
+    if (selectedReportType === 'specialty-county') { window.CountyWorkflow.activate(); return; }
+    window.CountyWorkflow?.deactivate();
     const isSpecialtyDemand = selectedReportType === 'specialty-demand';
     const optionsStep = document.getElementById('report-options-step');
     const description = document.getElementById('report-description');
@@ -3207,6 +3248,7 @@ function toggleThematicSpecialty(name, selected) {
 }
 
 function updateWorkflowState() {
+    if (selectedReportType === 'specialty-county') { window.CountyWorkflow?.update(); return; }
     const hasReport = Boolean(selectedReportType);
     const hasLocation = Number.isFinite(Number(selectedLocationContext?.lat)) &&
         Number.isFinite(Number(selectedLocationContext?.lng));
@@ -3378,6 +3420,7 @@ let currentReportData = {};
 
 
 function reportButtonLabel() {
+    if (selectedReportType === 'specialty-county') return 'Run County Comparison';
     if (selectedReportType === 'specialty-demand') return 'Run Specialty Demand Report';
     if (selectedReportType === 'urgent-care') return 'Run Urgent Care Report';
     return 'Run Report';
@@ -3467,7 +3510,11 @@ async function runReport() {
     button.disabled = true;
 
     try {
-        if (selectedReportType === 'specialty-demand') {
+        if (selectedReportType === 'specialty-county') {
+            if (modalTitle) modalTitle.textContent = 'Specialty County Comparison';
+            await loadReportFrame(iframe, 'specialty_county_report.html?managed=1');
+            await window.CountyWorkflow.generate(iframe);
+        } else if (selectedReportType === 'specialty-demand') {
             if (modalTitle) modalTitle.textContent = 'Physician Specialty Demand Assessment';
             await loadReportFrame(iframe, 'specialty_demand_report_template.html?managed=1');
             await generateSpecialtyDemandReportFromMap(iframe);
@@ -3726,6 +3773,7 @@ function renderHealthcareMarketContext(context) {
 }
 
 async function loadDemographics(lat, lng) {
+    if (selectedReportType === 'specialty-county') return;
     const requestSequence = ++snapshotRequestSequence;
     document.getElementById("demographics-panel").classList.add("active");
     const radii = typeof getRadiiFromSidebar === 'function' ? getRadiiFromSidebar() : [1, 3, 5];
@@ -3986,5 +4034,9 @@ function populateDemographicSnapshot(data) {
 
 
 
+<script src="county_demand.js"></script>
+<script src="county_map.js"></script>
+<script src="county_panel.js"></script>
+<script src="county_workflow.js"></script>
 </body>
 </html>

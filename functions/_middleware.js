@@ -4,6 +4,7 @@ const LIVE_PAGES = new Set([
   "/demo_report_map",
   "/specialty_demand_live",
   "/specialty_demand_preview",
+  "/specialty_county_report",
   "/urgent_care_live"
 ]);
 const LIVE_APIS = new Set([
@@ -11,6 +12,7 @@ const LIVE_APIS = new Set([
   "/api/places-aggregate",
   "/api/report-basemap",
   "/api/report-boundaries",
+  "/api/county-boundaries",
   "/api/report-location",
   "/api/specialty-demographics",
   "/api/urgent-care"

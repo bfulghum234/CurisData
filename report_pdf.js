@@ -12,6 +12,7 @@
 
   function reportFilename(sourceDocument) {
     const date = new Date().toISOString().slice(0, 10);
+    if (sourceDocument.defaultView?.countyReportReady) return `curis-specialty-county-comparison-${date}.pdf`;
     return sourceDocument.getElementById('meps-specialty-table')
       ? `curis-specialty-demand-report-${date}.pdf`
       : `curis-urgent-care-site-assessment-${date}.pdf`;
